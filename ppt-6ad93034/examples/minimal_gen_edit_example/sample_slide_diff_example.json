@@ -1,0 +1,18 @@
+{
+  "_example_notice": "ILLUSTRATIVE SYNTHETIC EXAMPLE OUTPUT — NOT A FORMAL BENCHMARK RESULT. Shows slide-by-slide diff emitted by diff_and_rollback_pptx.py.",
+  "schema_version": "1.0.0",
+  "master_and_theme_invariant": true,
+  "slide_count_before": 3,
+  "slide_count_after": 4,
+  "changed_slide_numbers": [2, 3, 4],
+  "unchanged_slide_numbers": [1],
+  "expected_modified": [2, 3, 4],
+  "unexpected_modified_slides": [],
+  "status": "PASS",
+  "slides": [
+    {"slide_number": 1, "change_type": "unchanged", "title": "Adaptive Thermal-Aware Scheduling for Edge Spectroscopy", "fields_changed": []},
+    {"slide_number": 2, "change_type": "modified", "before_title": "Passive Cooling Forces a Severe Thermal-SNR Trade-off", "after_title": "Passive Cooling Creates a Thermal-SNR Trade-off", "fields_changed": ["title", "body_text"]},
+    {"slide_number": 3, "change_type": "modified", "before_title": "ATAS Lifts Mean SNR to 31.7 dB Across All Workloads", "after_title": "ATAS Lifts Mean SNR to 31.7 dB Across All Workloads", "fields_changed": ["table"]},
+    {"slide_number": 4, "change_type": "added", "after_title": "Current Validation Boundaries and Next Steps", "fields_changed": ["added_slide"]}
+  ]
+}

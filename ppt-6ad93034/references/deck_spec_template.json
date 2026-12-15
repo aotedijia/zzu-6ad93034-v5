@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.2.0",
+  "case_id": "<CASE_ID_FROM_CASE_JSON>",
+  "deck_title": "<Concise presentation title grounded in paper>",
+  "audience": "<e.g., Peer conference 10-min talk | Group meeting | Grant review>",
+  "duration_minutes": 10,
+  "template_pptx": "",
+  "sources": [
+    {
+      "id": "S1",
+      "file": "<exact_input_filename>",
+      "notes": "Primary manuscript or dataset"
+    }
+  ],
+  "slides": [
+    {
+      "section": "title",
+      "narrative_role": "title_hook",
+      "layout_type": "title",
+      "title": "<Main Paper Title>",
+      "subtitle": "<Authors / Venue / Audience>",
+      "claim": "<One-sentence quantitative headline from source>",
+      "speaker_notes": {
+        "transition": "<Opening framing>",
+        "emphasis": "<Key oral takeaway>",
+        "qa_backup": "<Exact source anchor>"
+      },
+      "source_refs": [
+        {"file": "<filename>", "section": "Abstract", "page": 1, "evidence_type": "manuscript"}
+      ]
+    },
+    {
+      "section": "results",
+      "narrative_role": "data_evidence",
+      "layout_type": "figure_focus",
+      "title": "<Actionable quantitative claim title>",
+      "claim": "<Exact metric and comparison from source>",
+      "bullets": [
+        "<Concise point 1 with exact source value>",
+        "<Concise point 2 with exact source unit/scope>"
+      ],
+      "figure": {
+        "image_path": "<path_to_cropped_original_or_data_bound_chart.png>",
+        "caption": "Figure 1: <Caption matching source numbering>",
+        "evidence_type": "original_crop_or_data_bound_redraw"
+      },
+      "speaker_notes": {
+        "transition": "<Bridge from previous slide>",
+        "emphasis": "<Guide audience eye to key region>",
+        "qa_backup": "<Methodological caveat or p-value from source>"
+      },
+      "source_refs": [
+        {"file": "<filename>", "section": "Results", "page": 4, "figure_or_table": "Figure 1", "evidence_type": "experiment"}
+      ]
+    }
+  ],
+  "uncertainties": [
+    "<Explicitly list any missing source figure, raster-only table, or template fallback>"
+  ]
+}

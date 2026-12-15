@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.1.0",
+  "version_label": "v2_reviewer_polish",
+  "reason": "Tighten Slide 2 title, annotate Table 1 highlight cell, and insert dedicated limitations slide at position 4.",
+  "operations": [
+    {
+      "action": "update_title",
+      "slide_number": 2,
+      "new_title": "Passive Cooling Creates a Thermal-SNR Trade-off",
+      "reason": "Shorten headline for 10-min peer audience"
+    },
+    {
+      "action": "update_table_cell",
+      "slide_number": 3,
+      "row": 3,
+      "col": 3,
+      "new_text": "31.7 (+/-0.5)",
+      "reason": "Add exact SD from sample_metrics.csv"
+    },
+    {
+      "action": "insert_slide",
+      "insert_at": 4,
+      "layout_type": "content",
+      "title": "Current Validation Boundaries and Next Steps",
+      "bullets": [
+        "Benchmarked under synthetic thermal-chamber emulation (n = 30)",
+        "Multi-day outdoor battery aging trials remain future hardware work"
+      ],
+      "citation": "Source: sample_paper.md Section 4 [synthetic_demo]",
+      "speaker_notes": "[Transition] Before Q&A, note two explicit scope boundaries.\n[Oral Emphasis] Do not extrapolate chamber results to multi-day outdoor drift.\n[Q&A Evidence] Section 4 of sample_paper.md.",
+      "reason": "Add explicit limitations slide without touching Slide 1"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0.0",
+  "narrative_roles": [
+    "title_hook",
+    "problem_motivation",
+    "method_pipeline",
+    "data_evidence",
+    "ablation_comparison",
+    "limitations_scope",
+    "conclusion_takeaway"
+  ],
+  "audience_profiles": {
+    "peer_conference": {
+      "recommended_slides": [8, 12],
+      "max_bullets_per_slide": 4,
+      "emphasis": "Novelty, exact quantitative gains, ablation boundaries, crisp methodological intuition"
+    },
+    "group_meeting": {
+      "recommended_slides": [10, 16],
+      "max_bullets_per_slide": 5,
+      "emphasis": "Experimental setup details, failure cases, error analysis, next-week experiments"
+    },
+    "thesis_defense": {
+      "recommended_slides": [14, 22],
+      "max_bullets_per_slide": 5,
+      "emphasis": "Research question completeness, theoretical/empirical rigor, chapter linkage, limitations"
+    },
+    "grant_review": {
+      "recommended_slides": [8, 12],
+      "max_bullets_per_slide": 4,
+      "emphasis": "Problem urgency, feasibility milestones, quantitative impact, risk mitigation"
+    }
+  },
+  "chart_policy": {
+    "redraw_allowed_sources": [".csv", ".tsv", ".json"],
+    "keep_original_image_types": ["microscopy", "gel_or_blot", "experimental_photo", "schematic_without_raw_data", "raster_plot_without_table"],
+    "default_dpi": 300,
+    "okabe_ito_palette": ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#0F172A"]
+  },
+  "density_limits": {
+    "max_bullets_per_slide": 5,
+    "max_words_per_bullet": 22,
+    "max_title_chars": 76,
+    "max_notes_slide_jaccard": 0.62
+  },
+  "contrast_rules": {
+    "min_body_wcag": 4.5,
+    "min_large_text_wcag": 3.0,
+    "max_image_distortion_ratio": 0.08
+  },
+  "fallback_theme": {
+    "primary": "#1E3A8A",
+    "accent": "#0072B2",
+    "highlight": "#D55E00",
+    "positive": "#009E73",
+    "text_dark": "#0F172A",
+    "text_muted": "#475569",
+    "surface_light": "#F8FAFC",
+    "border": "#CBD5E1",
+    "white": "#FFFFFF"
+  }
+}

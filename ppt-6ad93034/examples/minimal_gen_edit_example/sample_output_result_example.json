@@ -1,0 +1,48 @@
+{
+  "_example_notice": "ILLUSTRATIVE SYNTHETIC EXAMPLE OUTPUT — NOT A FORMAL BENCHMARK RESULT. Shows expected result.json schema with diff, version history, and data-bound chart provenance.",
+  "schema_version": "1.2.0",
+  "case_id": "SYNTHETIC_DEMO_GEN_EDIT",
+  "status": "completed",
+  "generated_at_utc": "2026-01-01T00:00:00+00:00",
+  "summary": "[Synthetic Example] Generated 4-slide deck with data-bound 300 DPI chart, applied v2 surgical revision with untouched-slide diff PASS, and verified 14-point audit.",
+  "editable_source": [
+    {"path": "/app/output/presentation.pptx", "exists": true, "bytes": 54120, "sha256": "<computed_at_runtime_sha256>"}
+  ],
+  "exports": [
+    {"path": "/app/output/presentation.pdf", "exists": true, "bytes": 132800, "sha256": "<computed_at_runtime_sha256>"}
+  ],
+  "slide_evidence_map": "/app/output/slide_evidence_map.json",
+  "sources": [
+    {"id": "S1", "file": "sample_paper.md", "notes": "Synthetic demo manuscript"},
+    {"id": "D1", "file": "sample_metrics.csv", "notes": "Synthetic structured benchmark table"}
+  ],
+  "provenance_and_changes": {
+    "evidence_map_path": "/app/output/slide_evidence_map.json",
+    "mapped_slide_count": 4,
+    "change_log_path": "/app/output/change_log.json",
+    "change_log_summary": {"initial_slide_count": 3, "final_slide_count": 4, "total_operations": 3, "applied": 3, "failed": 0, "modified_slide_numbers": [2, 3, 4]},
+    "slide_diff_path": "/app/output/slide_diff.json",
+    "slide_diff_summary": {"master_and_theme_invariant": true, "changed_slide_numbers": [2, 3, 4], "unchanged_slide_numbers": [1], "unexpected_modified_slides": []},
+    "version_history_path": "/app/work/snapshots/version_history.json",
+    "version_count": 2,
+    "data_bound_charts": [
+      {"png": "/app/work/fig_snr.png", "source_data": "sample_metrics.csv", "chart_type": "bar", "source_sha256": "<computed_at_runtime_sha256>"}
+    ]
+  },
+  "audit_summary": {
+    "audit_path": "/app/output/pptx_audit.json",
+    "overall_status": "PASS",
+    "checks": {
+      "pptx_valid_openable": "PASS",
+      "template_master_inheritance": "PASS",
+      "batch_consistency_check": "PASS",
+      "wcag_color_contrast": "PASS",
+      "image_aspect_ratio_check": "PASS",
+      "pdf_export_sanity": "PASS",
+      "png_visual_sanity": "PASS"
+    }
+  },
+  "uncertainties": [
+    "All values in this file are synthetic illustrative examples demonstrating the output contract."
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.1.0",
+  "version_label": "v2_audience_tightening",
+  "reason": "Condense slide 2 bullets for 10-min review panel, update Table 1 cell with exact precision, and insert a dedicated limitations slide.",
+  "operations": [
+    {
+      "action": "update_title",
+      "slide_number": 2,
+      "new_title": "<Updated concise slide title>",
+      "reason": "Tighten headline to <= 65 chars"
+    },
+    {
+      "action": "update_bullets",
+      "slide_number": 2,
+      "bullets": [
+        "<Revised bullet 1>",
+        "<Revised bullet 2>"
+      ],
+      "reason": "Adapt vocabulary for review panel without altering numerical facts"
+    },
+    {
+      "action": "update_table_cell",
+      "slide_number": 3,
+      "row": 1,
+      "col": 2,
+      "new_text": "98.6%",
+      "reason": "Restore exact decimal from Table 1"
+    },
+    {
+      "action": "insert_slide",
+      "insert_at": 4,
+      "layout_type": "content",
+      "title": "Scope Boundaries and Reproducibility Notes",
+      "bullets": [
+        "Benchmarked under controlled chamber conditions (n = 30)",
+        "Field durability remains future validation"
+      ],
+      "citation": "Source: sample_paper.md Section 4",
+      "speaker_notes": "[Transition] Before concluding, note two explicit scope boundaries.",
+      "reason": "Ensure explicit limitations slide requested by reviewers"
+    },
+    {
+      "action": "update_notes",
+      "slide_number": 4,
+      "new_notes": "[Transition] Closing summary.\n[Oral Emphasis] Stress validated scope.\n[Q&A Evidence] Section 4.",
+      "reason": "Align speaker notes with updated slide flow"
+    }
+  ]
+}

@@ -3,169 +3,179 @@ name: academic-ppt-generator-editor
 description: Generate editable academic PowerPoint presentations (.pptx) from research papers, outlines, and structured data tables onto institutional/conference templates, and execute surgical versioned in-place edits with slide-by-slide diffing and SHA256 rollback. Enforces per-slide narrative roles, numeric & figure-ID provenance verification, data-bound chart redrawing vs. original-figure cropping boundaries, Slide Master/theme inheritance, LibreOffice PDF/PNG rendering, and 14-point automated auditing.
 ---
 
-# Academic Presentation Generator & Versioned Editor
+# Academic Presentation Generator & Versioned Editor (`academic-ppt-generator-editor`)
 
-Use this skill for generating editable academic `.pptx` decks from scientific papers/data tables/outlines onto supplied `.pptx` templates, inserting data-bound charts or aspect-locked original figures, and executing controlled multi-round in-place edits (condensing, audience reframing, table/note fixes, inserting/reordering slides) with verified slide-by-slide diffs and rollback.
+Generate editable academic `.pptx` decks from scientific papers, structured tables, or outlines onto supplied `.pptx` templates, insert data-bound charts or aspect-locked original figures, and execute controlled multi-round in-place edits (condensing, audience reframing, table/note fixes, inserting/reordering slides) with verified slide-by-slide diffs and SHA256 rollback.
+
+## Core Scientific & Presentation Integrity Rules (Mandatory)
+
+1. **Read actual input files first — never fabricate numbers, figures, or curves.** Inspect `/input/case.json`, `/input/task.md`, and all primary `.pdf`/`.md`/`.csv`/`.pptx` inputs before planning slides. Every number must match source files verbatim (`validate_deck_spec.py`); redraw charts ONLY from structured CSV/TSV/JSON data via `render_data_chart.py`, otherwise crop original raster/microscopy figures at >= 200 DPI with aspect-ratio lock (`<= 8%` distortion).
+2. **Rewrite into a speakable 1-slide-1-claim narrative — never paste raw paragraphs.** Assign each slide an explicit `narrative_role`, concise headline, `<= 5` speakable bullets, and distinct 3-part `speaker_notes` (`transition`, `emphasis`, `qa_backup`) that do not repeat slide text.
+3. **Preserve true template inheritance & rendering parity.** Open `/input/<template.pptx>` via `--template` so Slide Masters, Layouts, native placeholders, `a:clrScheme`, `a:fontScheme` (+ CJK `<a:ea>`), WCAG contrast, and footer safe zones stay intact.
+4. **Surgical locality & version integrity on edits.** Editing specific slides (`edit_pptx.py --snapshot-dir`) must never alter Slide Masters, themes, or untouched slides (`diff_and_rollback_pptx.py diff`); every edit round logs pre/post SHA256 snapshots for verified rollback.
+5. **Build early, then visually refine (64 requests / 900s).** Persist complete deliverables under `/app/output` early (`.pptx`, `.pdf`, `slides_png/`, `slide_evidence_map.json`, `change_log.json`, `slide_diff.json`, `pptx_audit.json`, `result.json`), inspect `pptx_audit.json` **and** rendered `slides_png/*.png`, then fix any `FAIL` or layout/numeric defect before finalizing. Never write inside `$SKILL_DIR`.
 
 ## Quick Mode Decision Table
 
-Inspect `/input/case.json`, `/input/task.md`, and input files first, then pick the matching mode:
-
-| Case Input | Mode | Primary Script Chain |
+| Case Requirement | Primary Pipeline | Key Deliverables |
 |---|---|---|
-| Paper/PDF/MD/CSV + target `.pptx` template (or clean 16:9 fallback) → generate new deck | **Mode A — Generate Academic Deck** | `env_and_input_probe.py` → `inspect_pptx_template.py` → `extract_paper_assets.py` → (optional `render_data_chart.py` for CSV/JSON tables) → author `deck_spec.json` → `validate_deck_spec.py` → `build_deck.py --template` → `render_and_audit_pptx.py --template` → `build_result_json.py` |
-| Existing starting `.pptx` deck + revision instructions (condense, change audience, fix numbers/figures/notes, insert/reorder slides) | **Mode B — Surgical Versioned Editing** | `env_and_input_probe.py` → `inspect_pptx_template.py` → (optional `extract_paper_assets.py` / `render_data_chart.py`) → author `edit_ops.json` → `edit_pptx.py --snapshot-dir` → `diff_and_rollback_pptx.py diff` → `render_and_audit_pptx.py --template` → `build_result_json.py --changelog-json --diff-json` |
-| Bad revision or audit regression requiring recovery to a previous verified snapshot | **Mode C — Verified Rollback** | `diff_and_rollback_pptx.py rollback --history <version_history.json> --to-version <v_id> --out-pptx <restored.pptx>` → re-apply corrected `edit_ops.json` |
+| **A. Generate New Academic Deck** (paper/MD/CSV + template) | `inspect_pptx_template.py` + `extract_paper_assets.py` -> (optional `render_data_chart.py`) -> `validate_deck_spec.py` -> `build_deck.py --template` -> `render_and_audit_pptx.py --template` | `presentation.pptx`, `presentation.pdf`, `slides_png/*.png`, `slide_evidence_map.json`, `pptx_audit.json` |
+| **B. Surgical Versioned In-Place Edit** (existing `.pptx` + revisions) | `inspect_pptx_template.py` -> `edit_pptx.py --snapshot-dir` -> `diff_and_rollback_pptx.py diff` -> `render_and_audit_pptx.py --template` | `presentation.pptx`, `presentation.pdf`, `change_log.json`, `slide_diff.json`, `pptx_audit.json` |
+| **C. Verified Rollback** (bad edit or audit regression) | `diff_and_rollback_pptx.py rollback --history --to-version` -> re-apply corrected `edit_ops.json` | Restored `.pptx` + updated `version_history.json` |
+
+## Skill Paths
+
+```bash
+SKILL_DIR="${SKILL_DIR:-/skills/weekly-skill}"
+```
+
+Workspace: `/app/work`. Final deliverables: `/app/output`.
 
 ---
 
-## Step-by-Step Execution Workflow
+## Step-by-Step Execution Playbook
 
-All commands run relative to the skill directory (`<SKILL_DIR>`, e.g. `/skills/weekly-skill` in Harbor).
-- **Harbor Runtime Paths**: Read original inputs from `/input/case.json` and `/input/task.md` (plus actual `.pdf`/`.pptx`/`.csv` files under `/input`); keep scratch artifacts in `/app/work`; write final deliverables (`.pptx`, `.pdf`, `slides_png/`, `slide_evidence_map.json`, `change_log.json`, `slide_diff.json`, `pptx_audit.json`, `result.json`) under `/app/output`. Never write inside `<SKILL_DIR>`.
-- **Budget Discipline**: Complete Steps 1–5 once cleanly to persist valid deliverables under `/app/output` early, then spend remaining turns only resolving concrete audit `FAIL`s or requested revision rounds.
+### Step 0: Probe Environment, Input Contract, Fonts & LibreOffice
 
-### Step 1 — Probe Runtime Environment & Input Files
 ```bash
-python <SKILL_DIR>/scripts/env_and_input_probe.py \
-  --input-dir <INPUT_DIR> \
-  --work-dir <WORK_DIR> \
-  --output-dir <OUTPUT_DIR> \
-  --out <WORK_DIR>/env_probe.json
+python3 "$SKILL_DIR"/scripts/env_and_input_probe.py \
+  --input-dir /input \
+  --work-dir /app/work \
+  --output-dir /app/output \
+  --out /app/work/env_probe.json
 ```
 
-### Step 2 — Inspect Target Template (and Starting Deck if Editing)
-Extract Slide Masters, Slide Layouts, placeholder coordinates, `a:clrScheme` colors, `a:fontScheme` fonts, and `footer_top_in` safe zones:
+Read `case_id`, `output_contract`, required output filenames, input files, installed fonts, and LibreOffice availability.
+
+### Step 1: Inspect Template / Starting Deck & Extract Paper Evidence
 
 ```bash
-python <SKILL_DIR>/scripts/inspect_pptx_template.py \
-  --pptx <TEMPLATE_OR_STARTING_PPTX> \
-  --out <WORK_DIR>/template_profile.json
+# 1a. Inspect target .pptx template (or starting .pptx when editing)
+python3 "$SKILL_DIR"/scripts/inspect_pptx_template.py \
+  --pptx /input/<template_or_starting.pptx> \
+  --out /app/work/template_profile.json
+
+# 1b. Extract paper text, headings, Figure/Table captions, embedded images & page PNGs
+python3 "$SKILL_DIR"/scripts/extract_paper_assets.py \
+  --file /input/<source_paper.pdf> \
+  --render-pages-dir /app/work/paper_pages \
+  --extract-images-dir /app/work/paper_images \
+  --out /app/work/paper_extracted.json
 ```
+*(Optional: add `--crop-box "page:x0,y0,x1,y1:fig.png"` at >= 200 DPI to crop non-redrawable raster/microscopy/schematic figures.)*
 
-### Step 3A — Mode A: Extract Paper Evidence, Render Data-Bound Charts & Build New Deck
-1. Extract text, headings, captions, native tables, embedded images, and (for non-redrawable raster/microscopy/schematic figures) high-DPI cropped panels (`--crop-box "page:x0,y0,x1,y1:fig.png"`):
+### Step 2: Generate New Deck (Mode A) or Run Surgical Versioned Edit (Mode B / C)
 
-```bash
-python <SKILL_DIR>/scripts/extract_paper_assets.py \
-  --file <SOURCE_PAPER_PDF_OR_MD> \
-  --render-pages-dir <WORK_DIR>/paper_pages \
-  --extract-images-dir <WORK_DIR>/paper_images \
-  --out <WORK_DIR>/paper_extracted.json
-```
+#### Mode A: Generate Academic Deck (+ Optional Data-Bound Chart)
 
-2. **(Only when structured CSV/TSV/JSON data exists)** Render 300 DPI data-bound charts matching the target template palette with exact provenance (`chart_provenance.json`). Never invent data to redraw raster-only plots!
+1. **(Only when structured CSV/TSV/JSON data exists)** Render 300 DPI data-bound charts matching the template palette:
 
 ```bash
-python <SKILL_DIR>/scripts/render_data_chart.py \
-  --data <DATA_CSV_OR_JSON> \
+python3 "$SKILL_DIR"/scripts/render_data_chart.py \
+  --data /input/<data.csv> \
   --chart-type bar \
   --x-col <X_COL> \
   --y-col <Y_COL> \
   --title "<Chart Title>" \
   --xlabel "<X Label (unit)>" \
   --ylabel "<Y Label (unit)>" \
-  --template <TARGET_TEMPLATE_PPTX> \
-  --out-png <WORK_DIR>/fig_data_bound.png \
-  --out-provenance <WORK_DIR>/chart_provenance.json
+  --template /input/<template.pptx> \
+  --out-png /app/work/fig_data_bound.png \
+  --out-provenance /app/work/chart_provenance.json
 ```
 
-3. Author `<WORK_DIR>/deck_spec.json` per [references/deck_spec_template.json](references/deck_spec_template.json) and [references/deck_editing_rules.md](references/deck_editing_rules.md) (explicit `narrative_role`, single claim, ≤ 5 speakable bullets, 3-part non-duplicative speaker notes, exact `source_refs`).
-4. Validate schema, figure IDs, AND **numeric fidelity** against extracted paper/data files (exits `0` on warnings, `1` only on fatal schema/missing-asset errors):
+2. **Author `/app/work/deck_spec.json`** following [references/deck_spec_template.json](references/deck_spec_template.json) and [references/deck_editing_rules.md](references/deck_editing_rules.md):
+   - Top-level: `case_id`, `deck_title`, `audience`, `duration_minutes`, `slides[]`.
+   - Per slide: `section`, `narrative_role`, `layout_type` (`title`, `content`, `two_column`, `figure_focus`, `table_slide`, `comparison`), optional `layout_index`, `title`, `claim`, `<= 5` `bullets` (or `left_bullets`/`right_bullets` + `left_title`/`right_title`), optional `figure` (`image_path`, `caption`, `evidence_type`) or `figures[]`, optional `table` (`headers`, `rows`, `highlight_row`), 3-part `speaker_notes`, and `source_refs[]`.
+
+3. **Validate schema, figure IDs & numeric fidelity** (exits `0` on warnings, `1` only on fatal errors):
 
 ```bash
-python <SKILL_DIR>/scripts/validate_deck_spec.py \
-  --spec <WORK_DIR>/deck_spec.json \
-  --paper-extracted <WORK_DIR>/paper_extracted.json \
-  --data-file <DATA_CSV_OR_JSON> \
-  --template-profile <WORK_DIR>/template_profile.json \
-  --out <WORK_DIR>/spec_validation.json
+python3 "$SKILL_DIR"/scripts/validate_deck_spec.py \
+  --spec /app/work/deck_spec.json \
+  --paper-extracted /app/work/paper_extracted.json \
+  --data-file /input/<data.csv> \
+  --template-profile /app/work/template_profile.json \
+  --out /app/work/spec_validation.json
 ```
 
-5. Build the editable `.pptx` directly on `<TARGET_TEMPLATE_PPTX>` (omit `--template` only if no template was supplied):
+4. **Build editable `.pptx` directly onto the target template** (omit `--template` only if no template was supplied):
 
 ```bash
-python <SKILL_DIR>/scripts/build_deck.py \
-  --spec <WORK_DIR>/deck_spec.json \
-  --template <TARGET_TEMPLATE_PPTX> \
-  --out-pptx <OUTPUT_DIR>/presentation.pptx \
-  --out-evidence <OUTPUT_DIR>/slide_evidence_map.json
+python3 "$SKILL_DIR"/scripts/build_deck.py \
+  --spec /app/work/deck_spec.json \
+  --template /input/<template.pptx> \
+  --out-pptx /app/output/presentation.pptx \
+  --out-evidence /app/output/slide_evidence_map.json
 ```
 
-### Step 3B — Mode B: Surgical In-Place Editing, Untouched-Slide Diff & Version Snapshots
-1. Author `<WORK_DIR>/edit_ops.json` per [references/edit_ops_template.json](references/edit_ops_template.json) using the 11 supported actions (`update_title`, `update_bullets`, `replace_text`, `update_notes`, `replace_image`, `add_image`, `update_table_cell`, `insert_slide`, `add_citation_strip`, `delete_slide`, `reorder_slides`) with explicit `reason` per operation. `insert_slide` natively supports `title`, `bullets`, optional `figure`/`image_path` or `table`, `citation`, `speaker_notes`, and automatic CJK font fallback.
-2. Apply edits while archiving pre-edit & post-edit snapshots into `<WORK_DIR>/snapshots/version_history.json`:
+#### Mode B & C: Surgical In-Place Edit, Untouched-Slide Diff & Rollback
+
+1. **Author `/app/work/edit_ops.json`** per [references/edit_ops_template.json](references/edit_ops_template.json) (`op`: `update_title`, `update_bullets`, `replace_text`, `update_notes`, `replace_image`, `add_image`, `update_table_cell`, `insert_slide`, `add_citation_strip`, `delete_slide`, `reorder_slides`, each with `reason`) and apply with SHA256 snapshots:
 
 ```bash
-python <SKILL_DIR>/scripts/edit_pptx.py \
-  --input-pptx <STARTING_PPTX> \
-  --ops <WORK_DIR>/edit_ops.json \
-  --out-pptx <OUTPUT_DIR>/presentation.pptx \
-  --out-changelog <OUTPUT_DIR>/change_log.json \
-  --snapshot-dir <WORK_DIR>/snapshots
+python3 "$SKILL_DIR"/scripts/edit_pptx.py \
+  --input-pptx /input/<starting.pptx> \
+  --ops /app/work/edit_ops.json \
+  --out-pptx /app/output/presentation.pptx \
+  --out-changelog /app/output/change_log.json \
+  --snapshot-dir /app/work/snapshots
 ```
 
-3. Run slide-by-slide diff to prove that the Slide Master, theme colors, and untouched slides stayed 100% invariant:
+2. **Verify slide-by-slide diff & untouched-slide invariance**:
 
 ```bash
-python <SKILL_DIR>/scripts/diff_and_rollback_pptx.py diff \
-  --before <STARTING_PPTX> \
-  --after <OUTPUT_DIR>/presentation.pptx \
+python3 "$SKILL_DIR"/scripts/diff_and_rollback_pptx.py diff \
+  --before /input/<starting.pptx> \
+  --after /app/output/presentation.pptx \
   --expected-modified <COMMA_SEPARATED_SLIDES> \
-  --out <OUTPUT_DIR>/slide_diff.json
+  --out /app/output/slide_diff.json
 ```
 
-4. **(Mode C — Rollback if needed)** Restore any prior verified snapshot by version ID:
+3. **(Mode C — Rollback if needed)** Restore a verified prior snapshot by version ID:
 
 ```bash
-python <SKILL_DIR>/scripts/diff_and_rollback_pptx.py rollback \
-  --history <WORK_DIR>/snapshots/version_history.json \
+python3 "$SKILL_DIR"/scripts/diff_and_rollback_pptx.py rollback \
+  --history /app/work/snapshots/version_history.json \
   --to-version v001 \
-  --out-pptx <WORK_DIR>/restored_v1.pptx \
+  --out-pptx /app/work/restored_v1.pptx \
   --reason "Revert unintended slide change before re-editing"
 ```
 
-### Step 4 — Render PDF/PNG Previews & Run 14-Point Audit
-Pass `--template <TARGET_TEMPLATE_PPTX>` whenever a target template applies so `template_master_inheritance`, `batch_consistency_check`, `wcag_color_contrast`, and cross-format PPTX↔PDF page text/image/embedded-font parity are verified:
+### Step 3: Render PDF/PNG Previews & Run 14-Point Audit
 
 ```bash
-python <SKILL_DIR>/scripts/render_and_audit_pptx.py \
-  --pptx <OUTPUT_DIR>/presentation.pptx \
-  --template <TARGET_TEMPLATE_PPTX> \
-  --out-pdf <OUTPUT_DIR>/presentation.pdf \
-  --out-png-dir <OUTPUT_DIR>/slides_png \
-  --evidence-map <OUTPUT_DIR>/slide_evidence_map.json \
-  --out-audit <OUTPUT_DIR>/pptx_audit.json
+python3 "$SKILL_DIR"/scripts/render_and_audit_pptx.py \
+  --pptx /app/output/presentation.pptx \
+  --template /input/<template.pptx> \
+  --out-pdf /app/output/presentation.pdf \
+  --out-png-dir /app/output/slides_png \
+  --evidence-map /app/output/slide_evidence_map.json \
+  --out-audit /app/output/pptx_audit.json
 ```
 
-### Step 5 — Assemble Contract-Safe `result.json`
-Verify every declared artifact on disk (bytes + SHA256) and write `/app/output/result.json`:
+Inspect `/app/output/pptx_audit.json` **and** rendered `/app/output/slides_png/*.png` to verify zero out-of-bounds/collapsed shapes, zero distorted figures, high PPTX-to-PDF parity, distinct speaker notes, and clean visual layout; fix any `FAIL` or rough slides and re-run Step 3. (Report `SKIPPED` honestly if LibreOffice is absent.)
+
+### Step 4: Assemble Contract-Safe `/app/output/result.json`
 
 ```bash
-python <SKILL_DIR>/scripts/build_result_json.py \
-  --case-json <CASE_JSON> \
+python3 "$SKILL_DIR"/scripts/build_result_json.py \
+  --case-json /input/case.json \
   --status completed \
   --summary "<Truthful summary of generated/edited slides, evidence coverage, diff & audit status>" \
-  --editable-source <OUTPUT_DIR>/presentation.pptx \
-  --export-file <OUTPUT_DIR>/presentation.pdf \
-  --evidence-map-json <OUTPUT_DIR>/slide_evidence_map.json \
-  --changelog-json <OUTPUT_DIR>/change_log.json \
-  --diff-json <OUTPUT_DIR>/slide_diff.json \
-  --version-history-json <WORK_DIR>/snapshots/version_history.json \
-  --chart-provenance-json <WORK_DIR>/chart_provenance.json \
-  --audit-json <OUTPUT_DIR>/pptx_audit.json \
-  --out <OUTPUT_DIR>/result.json
+  --editable-source /app/output/presentation.pptx \
+  --export-file /app/output/presentation.pdf \
+  --evidence-map-json /app/output/slide_evidence_map.json \
+  --changelog-json /app/output/change_log.json \
+  --diff-json /app/output/slide_diff.json \
+  --version-history-json /app/work/snapshots/version_history.json \
+  --chart-provenance-json /app/work/chart_provenance.json \
+  --audit-json /app/output/pptx_audit.json \
+  --out /app/output/result.json
 ```
-*(Omit optional flags whose artifacts were not generated in the current mode; never list a non-existent file.)*
+*(Omit optional flags whose files were not generated in the active mode; never declare a non-existent file.)*
 
----
-
-## Non-Negotiable Quality Gates
-1. **Zero Fabricated Numbers or Curves**: Every slide metric must match source paper/CSV verbatim (`validate_deck_spec.py`); redraw charts ONLY from real structured data, otherwise crop original figures at ≥ 200 DPI with aspect-ratio lock (`<= 8%` distortion).
-2. **Surgical Locality & Version Integrity**: Editing specific slides must never alter the Slide Master, theme, or untouched slides (`diff_and_rollback_pptx.py diff`); every edit round logs pre/post SHA256 snapshots for verified rollback.
-3. **True Template Inheritance & Rendering Parity**: Inherit `a:clrScheme`, `a:fontScheme` (+ CJK fallback), WCAG header contrast, and footer safe zones; verify PDF/PNG parity via LibreOffice when present and report `SKIPPED` honestly when absent.
-
-## Reference Guides
+## References
 - [references/deck_editing_rules.md](references/deck_editing_rules.md) — Narrative roles, redraw vs. original-crop policy, untouched-slide invariance & rollback rules.
 - [references/generation_presets.json](references/generation_presets.json) — Audience profiles, narrative roles, Okabe-Ito palette, and density/contrast thresholds.
 - [references/deck_spec_template.json](references/deck_spec_template.json) — Canonical Mode A `deck_spec.json` schema.

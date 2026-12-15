@@ -55,26 +55,19 @@ def extract_theme_colors(prs: Any) -> Dict[str, str]:
     return colors
 
 
-def iter_all_shapes(shapes: Any):
-    for sh in shapes:
-        yield sh
-        if getattr(sh, "shape_type", None) == 6 and hasattr(sh, "shapes"):
-            yield from iter_all_shapes(sh.shapes)
-
-
 def fingerprint_slide(slide: Any) -> Dict[str, Any]:
     title = slide.shapes.title.text.strip() if (slide.shapes.title and slide.shapes.title.has_text_frame) else ""
     texts: List[str] = []
     tables: List[List[List[str]]] = []
     img_hashes: List[str] = []
-    for sh in iter_all_shapes(slide.shapes):
+    for sh in slide.shapes:
         if sh.has_text_frame:
             t = sh.text_frame.text.strip()
             if t:
                 texts.append(t)
         if sh.has_table:
             tables.append([[c.text.strip() for c in row.cells] for row in sh.table.rows])
-        if sh.shape_type == 13 or (sh.shape_type == 14 and sh._element.xpath(".//*[local-name()='blip']")):
+        if sh.shape_type == 13:
             try:
                 img_hashes.append(hashlib.sha256(sh.image.blob).hexdigest()[:16])
             except Exception:

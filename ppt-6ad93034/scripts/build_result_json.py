@@ -23,10 +23,7 @@ def verify_artifact(path_str: str) -> Dict[str, Any]:
     p = Path(path_str)
     if not p.exists():
         return {"path": str(p), "exists": False, "bytes": 0, "sha256": None}
-    sz = p.stat().st_size
-    if sz == 0:
-        return {"path": str(p), "exists": False, "bytes": 0, "sha256": None, "error": "zero-byte artifact"}
-    return {"path": str(p), "exists": True, "bytes": sz, "sha256": sha256_file(p)}
+    return {"path": str(p), "exists": True, "bytes": p.stat().st_size, "sha256": sha256_file(p)}
 
 
 def load_opt_json(path_str: str) -> Any:
@@ -49,7 +46,6 @@ def main() -> int:
     parser.add_argument("--chart-provenance-json", action="append", default=[])
     parser.add_argument("--audit-json", default="")
     parser.add_argument("--uncertainty", action="append", default=[])
-    parser.add_argument("--extra-fields-json", default="", help="Optional JSON file or inline JSON object merging custom case.json output_contract top-level fields")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
@@ -74,10 +70,6 @@ def main() -> int:
     uncertainties: List[Any] = list(args.uncertainty)
     if ev_map and ev_map.get("uncertainties"):
         uncertainties.extend(ev_map["uncertainties"])
-    if ev_map and ev_map.get("font_fallback_note"):
-        fnote = ev_map["font_fallback_note"]
-        if not any(fnote in str(u) for u in uncertainties):
-            uncertainties.append({"severity": "info", "reason": fnote})
     if missing_files:
         uncertainties.append({"severity": "warning", "reason": f"Missing declared output artifacts: {missing_files}"})
 
@@ -117,15 +109,6 @@ def main() -> int:
         },
         "uncertainties": uncertainties,
     }
-
-    if args.extra_fields_json:
-        raw_ef = args.extra_fields_json.strip()
-        ef_obj = json.loads(Path(raw_ef).read_text(encoding="utf-8-sig")) if Path(raw_ef).exists() else json.loads(raw_ef)
-        if isinstance(ef_obj, dict):
-            protected = {"schema_version", "case_id", "status", "generated_at_utc", "editable_source", "exports", "provenance_and_changes", "audit_summary"}
-            for k, v in ef_obj.items():
-                if k not in protected:
-                    result[k] = v
 
     contract = case_data.get("output_contract")
     expected_keys: List[str] = []

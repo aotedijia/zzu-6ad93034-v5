@@ -13,11 +13,11 @@ Before placing any visual on a slide, classify it explicitly:
 
 ## 3. Surgical In-Place Editing, Untouched-Slide Invariance & Rollback
 When editing an existing `.pptx` deck (`edit_pptx.py` + `diff_and_rollback_pptx.py`):
-1. Always snapshot the pre-edit `.pptx` into `--snapshot-dir` so `version_history.json` records version ID, SHA256, reason, and parent version, and pass `--out-evidence` (plus `--base-evidence` on multi-round edits) to maintain page-level evidence mapping in Mode B.
-2. Order content edits (`update_title`, `update_bullets`, `replace_text`, `update_table_cell`, `replace_image`, `add_image`, `update_notes`, `add_citation_strip`) **before** structural ops (`insert_slide`, `delete_slide`, `reorder_slides`) so slide numbers stay stable; modify **only** targeted slide(s)/shape(s)/cell(s) without mutating Slide Masters, untouched slides, or institutional footers.
+1. Always snapshot the pre-edit `.pptx` into `--snapshot-dir` so `version_history.json` records version ID, SHA256, reason, and parent version.
+2. Modify **only** the targeted slide(s)/shape(s)/cell(s); never mutate Slide Masters, untouched slides, or institutional footers.
 3. Run `diff_and_rollback_pptx.py diff --before <v_prev.pptx> --after <v_curr.pptx> --expected-modified <slides>` to prove mathematically that untouched slides and the Slide Master remained 100% invariant.
 4. If an edit degrades visual layout or fails audit, recover immediately with `diff_and_rollback_pptx.py rollback --history <version_history.json> --to-version <v_id> --out-pptx <restored.pptx>`.
 
 ## 4. Template Inheritance & Cross-Format Rendering Verification
-- Always instantiate slides directly on `--template <target.pptx>` (true native `TITLE`/`BODY`/`Two Content` placeholder reuse, `a:clrScheme`, `a:fontScheme` + CJK `<a:ea>` binding, WCAG contrast inks, footer-safe bounds).
+- Always instantiate slides directly on `--template <target.pptx>` (`a:clrScheme`, `a:fontScheme` + CJK fallback, WCAG contrast headers, footer-safe bounds).
 - Run `render_and_audit_pptx.py --template <target.pptx> --evidence-map <ev.json>` to verify 14 structural/template/contrast/consistency checks plus LibreOffice PDF/PNG per-page text, image, and embedded-font parity.

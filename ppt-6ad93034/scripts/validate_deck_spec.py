@@ -19,10 +19,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 
-FIG_REF_RE = re.compile(r"(?i)(?:\b((?:Fig(?:ure)?\.?|Table|Tab\.?)\s*[A-Za-z]?\d+[A-Za-z]?)\b|((?:图|表)\s*[A-Za-z]?\d+[A-Za-z]?))")
-# Capture scientific numbers: decimals (e.g. 74.2, 0.003), percentages (98.6%)
+FIG_REF_RE = re.compile(r"\b((?:Fig(?:ure)?\.?|Table|Tab\.?|图|表)\s*[A-Za-z]?\d+[A-Za-z]?)\b", re.I)
+# Capture scientific numbers: decimals (e.g. 74.2, 0.003), percentages (98.6%), sample sizes (n=30), or p-values
 SCI_NUM_RE = re.compile(r"(?<![A-Za-z0-9_])(\d+\.\d+%?|\d+%)(?![A-Za-z0-9_])")
-EXEMPT_NUM_CTX_RE = re.compile(r"(?i)(?:Section|Sec\.|Eq\.|Equation|Fig(?:ure|\.)?|Table|Tab\.|Slide|Step|v)\s*\d+(?:\.\d+)?|\b(?:16:9|4:3)\b")
 
 
 def normalize_fig_label(raw: str) -> str:
@@ -58,7 +57,7 @@ def collect_source_corpus(paper_extracted: Optional[Dict[str, Any]], data_files:
         for pg in paper_extracted.get("pages") or []:
             chunks.append(str(pg.get("text") or ""))
         for cap in paper_extracted.get("captions") or []:
-            chunks.append(str(cap.get("caption") or cap.get("text") or ""))
+            chunks.append(str(cap.get("text") or ""))
         for tbl in paper_extracted.get("tables") or []:
             chunks.append(json.dumps(tbl, ensure_ascii=False))
         for sr in paper_extracted.get("sample_rows") or []:
@@ -109,10 +108,7 @@ def validate_deck(
     if paper_extracted:
         for c in paper_extracted.get("captions") or []:
             if c.get("label"):
-                raw_c = str(c["label"])
-                known_figs.add(normalize_fig_label(raw_c))
-                short_c = re.sub(r"(?i)^(?:extended\s+data|supplementary)\s+", "", raw_c).strip()
-                known_figs.add(normalize_fig_label(short_c))
+                known_figs.add(normalize_fig_label(str(c["label"])))
 
     source_corpus = collect_source_corpus(paper_extracted, data_files or [])
     source_nums = extract_numbers_set(source_corpus) if source_corpus.strip() else set()
@@ -191,17 +187,13 @@ def validate_deck(
             cap_blob = " ".join(str(fi_obj.get("caption", "")) for fi_obj in figs_list)
             text_to_scan = slide_body + " " + cap_blob + " " + " ".join(str(r.get("figure_or_table", "")) for r in refs if isinstance(r, dict))
             for m in FIG_REF_RE.finditer(text_to_scan):
-                raw_lbl = m.group(1) or m.group(2) or ""
-                if not raw_lbl:
-                    continue
-                norm = normalize_fig_label(raw_lbl)
+                norm = normalize_fig_label(m.group(1))
                 if norm not in known_figs:
-                    unverified_fig_refs.append(f"Slide {idx}: '{raw_lbl}'")
+                    unverified_fig_refs.append(f"Slide {idx}: '{m.group(1)}'")
 
-        # Numeric Fidelity Cross-Check against source paper + CSV/JSON data (exempting Section/Eq/vX.Y numbering)
+        # Numeric Fidelity Cross-Check against source paper + CSV/JSON data
         if source_nums:
-            num_scan = EXEMPT_NUM_CTX_RE.sub(" ", slide_body)
-            for m in SCI_NUM_RE.finditer(num_scan):
+            for m in SCI_NUM_RE.finditer(slide_body):
                 raw_n = m.group(1)
                 stripped = raw_n.rstrip("%")
                 try:

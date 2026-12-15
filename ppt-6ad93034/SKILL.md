@@ -1,20 +1,11 @@
 ---
 name: academic-ppt-generator-editor
-description: Generate editable academic PowerPoint presentations (.pptx) from research papers, outlines, and structured data tables onto institutional/conference templates, and execute surgical versioned in-place edits with slide-by-slide diffing, SHA256 rollback, and Mode B evidence-map closure. Enforces per-slide narrative roles, numeric & figure-ID provenance verification, data-bound chart redrawing vs. original-figure cropping boundaries, native Slide Master/placeholder/theme/CJK <a:ea> inheritance, LibreOffice PDF/PNG rendering, and 14-point automated auditing.
+description: Generate editable academic PowerPoint presentations (.pptx) from research papers, outlines, and structured data tables onto institutional/conference templates, and execute surgical versioned in-place edits with slide-by-slide diffing and SHA256 rollback. Enforces per-slide narrative roles, numeric & figure-ID provenance verification, data-bound chart redrawing vs. original-figure cropping boundaries, Slide Master/theme inheritance, LibreOffice PDF/PNG rendering, and 14-point automated auditing.
 ---
 
 # Academic Presentation Generator & Versioned Editor
 
-Use this skill for generating editable academic `.pptx` decks from scientific papers/data tables/outlines onto supplied `.pptx` templates, inserting data-bound charts or aspect-locked original figures, and executing controlled multi-round in-place edits (condensing, expanding, changing audience/language, table/figure/note fixes, inserting/reordering slides) with verified slide-by-slide diffs, Mode B evidence maps, and SHA256 rollback.
-
-## Core Scientific & Editing Integrity Rules (Mandatory)
-
-1. **Read actual `/input` files first — never fabricate facts, numbers, or curves.** Inspect `/input/case.json`, `/input/task.md`, source PDF/MD/CSV files, and any `.pptx` template or starting deck before planning. Never guess missing numbers or rely on misleading labels.
-2. **1-slide-1-claim narrative & faithful audience/language adaptation.** Rewrite source prose into ≤ 5 speakable bullets per slide with an explicit `narrative_role`, put the verifiable claim directly in the action `title`, write distinct 3-part speaker notes (`transition`, `emphasis`, `qa_backup`), and preserve exact digits, units, and terminology across audience or language (ZH/EN) rewrites.
-3. **Strict redraw vs. original-crop boundary.** Render charts with `render_data_chart.py` **only** when structured CSV/TSV/JSON data exists (`chart_provenance.json`); for microscopy, photos, schematics, or raster-only plots lacking raw tables, crop original figures at ≥ 200 DPI via `extract_paper_assets.py --crop-box` with aspect-ratio lock (`<= 8%`).
-4. **True template & CJK fidelity.** Reuse native `TITLE`, `BODY`, and `Two Content` placeholders directly on `--template` without stamping extra rounded-rect banners over templates (`claim` is recorded in `slide_evidence_map.json`; pass `"show_claim_banner": true` only if explicitly desired). Both `build_deck.py` and `edit_pptx.py` bind `<a:ea>` for CJK fonts, map missing Latin fonts to metric-compatible equivalents, localize ZH/EN chrome, and clamp content above template footers.
-5. **Surgical Mode B editing & evidence closure.** In `edit_ops.json`, always place content edits (`update_title`, `update_bullets`, `replace_text`, `update_table_cell`, `replace_image`, `add_image`, `update_notes`, `add_citation_strip`) **before** slide-count/order ops (`insert_slide`, `delete_slide`, `reorder_slides`) so slide numbers never drift mid-batch. Always pass `--snapshot-dir` and `--out-evidence`, verify untouched slides & Slide Master via `diff_and_rollback_pptx.py diff`, and rollback via SHA256 snapshot if anything regresses.
-6. **Budget & anti-timeout discipline (64 requests / 900s).** Never read `scripts/*.py` source files (invoke their CLI flags below directly); omit `--render-pages-dir` on text PDFs unless locating `--crop-box` coordinates; complete Steps 1–5 once cleanly to persist valid `/app/output/result.json` early, then rely on structured JSON diagnostics (`spec_validation.json`, `slide_diff.json`, `pptx_audit.json`) for at most 1–2 focused refinement rounds.
+Use this skill for generating editable academic `.pptx` decks from scientific papers/data tables/outlines onto supplied `.pptx` templates, inserting data-bound charts or aspect-locked original figures, and executing controlled multi-round in-place edits (condensing, audience reframing, table/note fixes, inserting/reordering slides) with verified slide-by-slide diffs and rollback.
 
 ## Quick Mode Decision Table
 
@@ -23,7 +14,7 @@ Inspect `/input/case.json`, `/input/task.md`, and input files first, then pick t
 | Case Input | Mode | Primary Script Chain |
 |---|---|---|
 | Paper/PDF/MD/CSV + target `.pptx` template (or clean 16:9 fallback) → generate new deck | **Mode A — Generate Academic Deck** | `env_and_input_probe.py` → `inspect_pptx_template.py` → `extract_paper_assets.py` → (optional `render_data_chart.py` for CSV/JSON tables) → author `deck_spec.json` → `validate_deck_spec.py` → `build_deck.py --template` → `render_and_audit_pptx.py --template` → `build_result_json.py` |
-| Existing starting `.pptx` deck + revision instructions (condense, expand, change audience/language, fix numbers/figures/notes, insert/reorder slides) | **Mode B — Surgical Versioned Editing** | `env_and_input_probe.py` → `inspect_pptx_template.py` → (optional `extract_paper_assets.py` / `render_data_chart.py`) → author `edit_ops.json` → `edit_pptx.py --snapshot-dir --out-evidence` → `diff_and_rollback_pptx.py diff` → `render_and_audit_pptx.py --template --evidence-map` → `build_result_json.py --evidence-map-json --changelog-json --diff-json` |
+| Existing starting `.pptx` deck + revision instructions (condense, change audience, fix numbers/figures/notes, insert/reorder slides) | **Mode B — Surgical Versioned Editing** | `env_and_input_probe.py` → `inspect_pptx_template.py` → (optional `extract_paper_assets.py` / `render_data_chart.py`) → author `edit_ops.json` → `edit_pptx.py --snapshot-dir` → `diff_and_rollback_pptx.py diff` → `render_and_audit_pptx.py --template` → `build_result_json.py --changelog-json --diff-json` |
 | Bad revision or audit regression requiring recovery to a previous verified snapshot | **Mode C — Verified Rollback** | `diff_and_rollback_pptx.py rollback --history <version_history.json> --to-version <v_id> --out-pptx <restored.pptx>` → re-apply corrected `edit_ops.json` |
 
 ---
@@ -32,6 +23,7 @@ Inspect `/input/case.json`, `/input/task.md`, and input files first, then pick t
 
 All commands run relative to the skill directory (`<SKILL_DIR>`, e.g. `/skills/weekly-skill` in Harbor).
 - **Harbor Runtime Paths**: Read original inputs from `/input/case.json` and `/input/task.md` (plus actual `.pdf`/`.pptx`/`.csv` files under `/input`); keep scratch artifacts in `/app/work`; write final deliverables (`.pptx`, `.pdf`, `slides_png/`, `slide_evidence_map.json`, `change_log.json`, `slide_diff.json`, `pptx_audit.json`, `result.json`) under `/app/output`. Never write inside `<SKILL_DIR>`.
+- **Budget Discipline**: Complete Steps 1–5 once cleanly to persist valid deliverables under `/app/output` early, then spend remaining turns only resolving concrete audit `FAIL`s or requested revision rounds.
 
 ### Step 1 — Probe Runtime Environment & Input Files
 ```bash
@@ -57,10 +49,10 @@ python <SKILL_DIR>/scripts/inspect_pptx_template.py \
 ```bash
 python <SKILL_DIR>/scripts/extract_paper_assets.py \
   --file <SOURCE_PAPER_PDF_OR_MD> \
+  --render-pages-dir <WORK_DIR>/paper_pages \
   --extract-images-dir <WORK_DIR>/paper_images \
   --out <WORK_DIR>/paper_extracted.json
 ```
-*(Pass `--render-pages-dir <WORK_DIR>/paper_pages` only when the PDF is scanned or you need page PNGs to locate `--crop-box` coordinates.)*
 
 2. **(Only when structured CSV/TSV/JSON data exists)** Render 300 DPI data-bound charts matching the target template palette with exact provenance (`chart_provenance.json`). Never invent data to redraw raster-only plots!
 
@@ -101,8 +93,8 @@ python <SKILL_DIR>/scripts/build_deck.py \
 ```
 
 ### Step 3B — Mode B: Surgical In-Place Editing, Untouched-Slide Diff & Version Snapshots
-1. Author `<WORK_DIR>/edit_ops.json` per [references/edit_ops_template.json](references/edit_ops_template.json) using the 11 supported actions (`update_title`, `update_bullets` with optional `shape_name`/`placeholder_idx`/`column`, `replace_text` incl. GroupShapes & style-preserving tables, `update_notes` accepting string or 3-part dict, `replace_image` incl. Picture Placeholders & `image_index`, `add_image`, `update_table_cell`, `insert_slide` supporting `bullets`/`left_bullets`/`right_bullets`/`figure`+`caption`/`table`+`highlight_row`/`citation`/`speaker_notes`, `add_citation_strip`, `delete_slide`, `reorder_slides`) with explicit `reason` per operation. Place content edits before `insert_slide`/`delete_slide`/`reorder_slides`.
-2. Apply edits while archiving pre-edit & post-edit snapshots into `<WORK_DIR>/snapshots/version_history.json` and emitting an up-to-date `slide_evidence_map.json`:
+1. Author `<WORK_DIR>/edit_ops.json` per [references/edit_ops_template.json](references/edit_ops_template.json) using the 11 supported actions (`update_title`, `update_bullets`, `replace_text`, `update_notes`, `replace_image`, `add_image`, `update_table_cell`, `insert_slide`, `add_citation_strip`, `delete_slide`, `reorder_slides`) with explicit `reason` per operation. `insert_slide` natively supports `title`, `bullets`, optional `figure`/`image_path` or `table`, `citation`, `speaker_notes`, and automatic CJK font fallback.
+2. Apply edits while archiving pre-edit & post-edit snapshots into `<WORK_DIR>/snapshots/version_history.json`:
 
 ```bash
 python <SKILL_DIR>/scripts/edit_pptx.py \
@@ -110,10 +102,8 @@ python <SKILL_DIR>/scripts/edit_pptx.py \
   --ops <WORK_DIR>/edit_ops.json \
   --out-pptx <OUTPUT_DIR>/presentation.pptx \
   --out-changelog <OUTPUT_DIR>/change_log.json \
-  --snapshot-dir <WORK_DIR>/snapshots \
-  --out-evidence <OUTPUT_DIR>/slide_evidence_map.json
+  --snapshot-dir <WORK_DIR>/snapshots
 ```
-*(In multi-round edits, pass `--base-evidence <PREV_EVIDENCE_JSON>` to carry forward existing slide provenance.)*
 
 3. Run slide-by-slide diff to prove that the Slide Master, theme colors, and untouched slides stayed 100% invariant:
 
@@ -147,10 +137,9 @@ python <SKILL_DIR>/scripts/render_and_audit_pptx.py \
   --evidence-map <OUTPUT_DIR>/slide_evidence_map.json \
   --out-audit <OUTPUT_DIR>/pptx_audit.json
 ```
-*(Pass `--exact-slides <N>` or `--min-slides`/`--max-slides` whenever `/input/task.md` specifies a slide-count constraint.)*
 
 ### Step 5 — Assemble Contract-Safe `result.json`
-Verify every declared artifact on disk (non-empty bytes + SHA256) and write `/app/output/result.json`:
+Verify every declared artifact on disk (bytes + SHA256) and write `/app/output/result.json`:
 
 ```bash
 python <SKILL_DIR>/scripts/build_result_json.py \
@@ -167,7 +156,7 @@ python <SKILL_DIR>/scripts/build_result_json.py \
   --audit-json <OUTPUT_DIR>/pptx_audit.json \
   --out <OUTPUT_DIR>/result.json
 ```
-*(Omit optional flags whose artifacts were not generated in the current mode; never list a non-existent file. If `case.json -> output_contract` requires extra top-level keys, pass `--extra-fields-json <JSON_FILE_OR_STRING>` so `missing_contract_keys == []`.)*
+*(Omit optional flags whose artifacts were not generated in the current mode; never list a non-existent file.)*
 
 ---
 

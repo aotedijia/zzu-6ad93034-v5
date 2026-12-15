@@ -85,19 +85,6 @@ def extract_template_palette(template_pptx: Optional[Path]) -> List[str]:
         return list(OKABE_ITO)
 
 
-def to_float(val: Any) -> Optional[float]:
-    if val is None:
-        return None
-    s = str(val).strip().rstrip("%").replace(",", "")
-    if not s or s.lower() in {"na", "n/a", "nan", "null", "none", "-", "--"}:
-        return None
-    try:
-        fv = float(s)
-        return fv if (fv == fv and abs(fv) != float("inf")) else None
-    except ValueError:
-        return None
-
-
 def load_rows(data_path: Path) -> List[Dict[str, Any]]:
     suf = data_path.suffix.lower()
     if suf == ".json":
@@ -156,19 +143,13 @@ def main() -> int:
         explicit_err: Dict[str, List[float]] = defaultdict(list)
         order: List[str] = []
         for r in rows:
-            xv = str(r.get(args.x_col, "")).strip()
-            yv = to_float(r.get(args.y_col))
-            if not xv or yv is None:
-                continue
+            xv = str(r[args.x_col]).strip()
+            yv = float(r[args.y_col])
             if xv not in grouped_vals:
                 order.append(xv)
             grouped_vals[xv].append(yv)
-            if args.yerr_col:
-                ev = to_float(r.get(args.yerr_col))
-                if ev is not None:
-                    explicit_err[xv].append(ev)
-        if not order:
-            raise ValueError(f"No valid numeric rows found for columns ({args.x_col}, {args.y_col}).")
+            if args.yerr_col and r.get(args.yerr_col) not in (None, ""):
+                explicit_err[xv].append(float(r[args.yerr_col]))
 
         means = [float(np.mean(grouped_vals[k])) for k in order]
         errs = [
@@ -179,20 +160,21 @@ def main() -> int:
         colors = [palette[i % len(palette)] for i in range(len(order))]
         bars = ax.bar(xs, means, yerr=errs if any(e > 0 for e in errs) else None, capsize=4, color=colors, edgecolor="#0F172A", linewidth=0.8, width=0.58)
         ax.set_xticks(xs)
-        rot = 25 if (len(order) >= 5 or max((len(x) for x in order), default=0) > 14) else 0
+        max_eff_w = max((sum(1.8 if "\u4e00" <= ch <= "\u9fff" else 1.0 for ch in x) for x in order), default=0)
+        rot = 30 if (len(order) >= 5 or max_eff_w > 13) else 0
         ax.set_xticklabels(order, fontsize=10.0, rotation=rot, ha="right" if rot else "center")
-        ymin = min(m - e for m, e in zip(means, errs)) if means else 0.0
-        ymax = max(m + e for m, e in zip(means, errs)) if means else 1.0
-        span = max(abs(ymax - min(0.0, ymin)), 1e-6)
-        lo_y = (ymin - span * 0.16) if ymin < 0 else 0.0
-        hi_y = (ymax + span * 0.18) if ymax > 0 else (0.0 if ymin < 0 else 1.0)
-        ax.set_ylim(lo_y, hi_y)
+        ymax = max(max(m + e for m, e in zip(means, errs)), 0.0) if means else 1.0
+        ymin = min(min(m - e for m, e in zip(means, errs)), 0.0) if means else 0.0
+        span = max(ymax - ymin, 1e-6)
+        ax.set_ylim(ymin - (span * 0.16 if ymin < 0 else 0.0), ymax + span * 0.18)
         if ymin < 0:
-            ax.axhline(0.0, color="#334155", linewidth=0.9)
+            ax.axhline(0.0, color="#334155", linewidth=0.9, zorder=1)
         for rect, m, e, k in zip(bars, means, errs, order):
-            lbl_y = (m + e + span * 0.025) if m >= 0 else (m - e - span * 0.025)
-            va = "bottom" if m >= 0 else "top"
-            ax.text(rect.get_x() + rect.get_width() / 2.0, lbl_y, f"{m:.2f}".rstrip("0").rstrip("."), ha="center", va=va, fontsize=9.5, fontweight="bold")
+            lbl = f"{m:.2f}".rstrip("0").rstrip(".")
+            if m >= 0:
+                ax.text(rect.get_x() + rect.get_width() / 2.0, m + e + span * 0.025, lbl, ha="center", va="bottom", fontsize=9.5, fontweight="bold")
+            else:
+                ax.text(rect.get_x() + rect.get_width() / 2.0, m - e - span * 0.025, lbl, ha="center", va="top", fontsize=9.5, fontweight="bold")
             plotted_records.append({"x": k, "mean": round(m, 4), "sd_or_err": round(e, 4), "n": len(grouped_vals[k])})
 
     elif args.chart_type == "grouped_bar":
@@ -202,85 +184,50 @@ def main() -> int:
         grps: List[str] = []
         buckets: Dict[Tuple[str, str], List[float]] = defaultdict(list)
         for r in rows:
-            c, g, yv = str(r.get(args.x_col, "")).strip(), str(r.get(args.group_col, "")).strip(), to_float(r.get(args.y_col))
-            if not c or not g or yv is None:
-                continue
+            c, g, yv = str(r[args.x_col]).strip(), str(r[args.group_col]).strip(), float(r[args.y_col])
             if c not in cats:
                 cats.append(c)
             if g not in grps:
                 grps.append(g)
             buckets[(c, g)].append(yv)
-        if not cats or not grps:
-            raise ValueError(f"No valid numeric rows found for grouped_bar ({args.x_col}, {args.group_col}, {args.y_col}).")
         xs = np.arange(len(cats))
         bw = 0.78 / max(1, len(grps))
-        ymin, ymax = 0.0, 0.0
+        ymax = 0.0
+        ymin = 0.0
         for gi, g in enumerate(grps):
             ms = [float(np.mean(buckets[(c, g)])) if buckets[(c, g)] else 0.0 for c in cats]
             es = [float(np.std(buckets[(c, g)], ddof=1)) if len(buckets[(c, g)]) > 1 else 0.0 for c in cats]
             offs = xs + (gi - (len(grps) - 1) / 2.0) * bw
             ax.bar(offs, ms, width=bw * 0.92, yerr=es if any(e > 0 for e in es) else None, capsize=3, label=g, color=palette[gi % len(palette)], edgecolor="#0F172A", linewidth=0.6)
             for c, m, e in zip(cats, ms, es):
-                ymin = min(ymin, m - e)
                 ymax = max(ymax, m + e)
+                ymin = min(ymin, m - e)
                 plotted_records.append({"x": c, "group": g, "mean": round(m, 4), "sd": round(e, 4), "n": len(buckets[(c, g)])})
         ax.set_xticks(xs)
-        rot = 25 if (len(cats) >= 5 or max((len(x) for x in cats), default=0) > 14) else 0
+        max_eff_w = max((sum(1.8 if "\u4e00" <= ch <= "\u9fff" else 1.0 for ch in x) for x in cats), default=0)
+        rot = 30 if (len(cats) >= 5 or max_eff_w > 13) else 0
         ax.set_xticklabels(cats, fontsize=10.0, rotation=rot, ha="right" if rot else "center")
-        span = max(abs(ymax - ymin), 1e-6)
-        ax.set_ylim((ymin - span * 0.16) if ymin < 0 else 0.0, (ymax + span * 0.22) if ymax > 0 else 1.0)
+        span = max(ymax - ymin, 1e-6)
+        ax.set_ylim(ymin - (span * 0.14 if ymin < 0 else 0.0), ymax + span * 0.22)
         if ymin < 0:
-            ax.axhline(0.0, color="#334155", linewidth=0.9)
+            ax.axhline(0.0, color="#334155", linewidth=0.9, zorder=1)
         ax.legend(frameon=False, fontsize=9.5, ncol=min(4, len(grps)), loc="upper right")
 
-    else:  # line or scatter (supports both numeric and categorical X labels!)
-        raw_pts: List[Tuple[str, str, Optional[float], float]] = []
+    else:  # line or scatter
+        series_map: Dict[str, List[Tuple[float, float]]] = defaultdict(list)
         for r in rows:
-            g = str(r.get(args.group_col, "")).strip() if args.group_col else args.y_col
-            raw_x = str(r.get(args.x_col, "")).strip()
-            fx = to_float(raw_x)
-            fy = to_float(r.get(args.y_col))
-            if not raw_x or fy is None:
-                continue
-            raw_pts.append((g, raw_x, fx, fy))
-        if not raw_pts:
-            raise ValueError(f"No valid rows found for {args.chart_type} ({args.x_col}, {args.y_col}).")
-        all_x_numeric = all(p[2] is not None for p in raw_pts)
-        if all_x_numeric:
-            series_map: Dict[str, List[Tuple[float, float]]] = defaultdict(list)
-            for g, _, fx, fy in raw_pts:
-                assert fx is not None
-                series_map[g].append((fx, fy))
-            for si, (g, pts) in enumerate(series_map.items()):
-                pts_sorted = sorted(pts, key=lambda t: t[0]) if args.chart_type == "line" else pts
-                xs_v = [p[0] for p in pts_sorted]
-                ys_v = [p[1] for p in pts_sorted]
-                col = palette[si % len(palette)]
-                if args.chart_type == "line":
-                    ax.plot(xs_v, ys_v, marker="o", linewidth=2.0, markersize=5.5, color=col, label=g)
-                else:
-                    ax.scatter(xs_v, ys_v, s=42, color=col, alpha=0.88, edgecolors="#0F172A", linewidths=0.5, label=g)
-                plotted_records.append({"series": g, "point_count": len(pts_sorted), "x_range": [min(xs_v), max(xs_v)], "y_range": [min(ys_v), max(ys_v)]})
-        else:
-            x_cats: List[str] = []
-            cat_series: Dict[str, List[Tuple[int, float]]] = defaultdict(list)
-            for g, rx, _, fy in raw_pts:
-                if rx not in x_cats:
-                    x_cats.append(rx)
-                cat_series[g].append((x_cats.index(rx), fy))
-            for si, (g, pts) in enumerate(cat_series.items()):
-                xs_v = [p[0] for p in pts]
-                ys_v = [p[1] for p in pts]
-                col = palette[si % len(palette)]
-                if args.chart_type == "line":
-                    ax.plot(xs_v, ys_v, marker="o", linewidth=2.0, markersize=5.5, color=col, label=g)
-                else:
-                    ax.scatter(xs_v, ys_v, s=42, color=col, alpha=0.88, edgecolors="#0F172A", linewidths=0.5, label=g)
-                plotted_records.append({"series": g, "point_count": len(pts), "x_categories": x_cats, "y_range": [min(ys_v), max(ys_v)]})
-            ax.set_xticks(range(len(x_cats)))
-            rot = 25 if (len(x_cats) >= 6 or max((len(x) for x in x_cats), default=0) > 12) else 0
-            ax.set_xticklabels(x_cats, fontsize=10.0, rotation=rot, ha="right" if rot else "center")
-            series_map = cat_series  # type: ignore
+            g = str(r[args.group_col]).strip() if args.group_col else args.y_col
+            series_map[g].append((float(r[args.x_col]), float(r[args.y_col])))
+        for si, (g, pts) in enumerate(series_map.items()):
+            pts_sorted = sorted(pts, key=lambda t: t[0]) if args.chart_type == "line" else pts
+            xs_v = [p[0] for p in pts_sorted]
+            ys_v = [p[1] for p in pts_sorted]
+            col = palette[si % len(palette)]
+            if args.chart_type == "line":
+                ax.plot(xs_v, ys_v, marker="o", linewidth=2.0, markersize=5.5, color=col, label=g)
+            else:
+                ax.scatter(xs_v, ys_v, s=42, color=col, alpha=0.88, edgecolors="#0F172A", linewidths=0.5, label=g)
+            plotted_records.append({"series": g, "point_count": len(pts_sorted), "x_range": [min(xs_v), max(xs_v)], "y_range": [min(ys_v), max(ys_v)]})
         if len(series_map) > 1:
             ax.legend(frameon=False, fontsize=9.5)
 

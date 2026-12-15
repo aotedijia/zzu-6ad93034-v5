@@ -3,7 +3,7 @@
 
 Extracts exact Slide Master structure, Slide Layouts, placeholder indices/types/bounds,
 a:clrScheme 12 theme colors, a:fontScheme major/minor Latin & CJK fonts, footer safe-band,
-and existing slides/notes so build_deck.py and edit_pptx.py inherit the
+and existing slides/notes so migrate_deck_to_template.py and build_deck.py inherit the
 target institutional/conference template with 100% fidelity.
 """
 
@@ -68,13 +68,6 @@ def extract_theme_spec(prs: Any) -> Tuple[Dict[str, str], Dict[str, str]]:
     return colors, fonts
 
 
-def iter_all_shapes(shapes: Any):
-    for sh in shapes:
-        yield sh
-        if getattr(sh, "shape_type", None) == 6 and hasattr(sh, "shapes"):
-            yield from iter_all_shapes(sh.shapes)
-
-
 def inspect_pptx(pptx_path: Path) -> Dict[str, Any]:
     from pptx import Presentation  # type: ignore
 
@@ -137,7 +130,7 @@ def inspect_pptx(pptx_path: Path) -> Dict[str, Any]:
         body_texts: List[str] = []
         img_cnt = 0
         tbl_cnt = 0
-        for sh in iter_all_shapes(slide.shapes):
+        for sh in slide.shapes:
             if sh.has_text_frame:
                 txt = sh.text_frame.text.strip()
                 if txt:
@@ -149,7 +142,7 @@ def inspect_pptx(pptx_path: Path) -> Dict[str, Any]:
                     for run in para.runs:
                         if run.font and run.font.name:
                             fonts_seen.add(run.font.name)
-            if sh.shape_type == 13 or (sh.shape_type == 14 and sh._element.xpath(".//*[local-name()='blip']")):
+            if sh.shape_type == 13:
                 img_cnt += 1
             if sh.has_table:
                 tbl_cnt += 1

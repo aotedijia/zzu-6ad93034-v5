@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional
 
 
 FIG_TAB_RE = re.compile(
-    r"(?im)^\s*((?:(?:Extended\s+Data\s+|Supplementary\s+)?Fig(?:ure|\.)?|Table|Tab\.?|Algorithm|图|表)\s*[S]?\d+[A-Za-z]?)\s*[:.\-—]?\s*(.{5,260})$"
+    r"(?im)^\s*((?:Fig(?:ure|\.)?|Table|Tab\.?|Algorithm|图|表)\s*[S]?\d+[A-Za-z]?)\s*[:.\-—]?\s*(.{5,260})$"
 )
 HEADING_RE = re.compile(
     r"(?m)^\s*(?:(\d+(?:\.\d+)?)\s+([A-Z][A-Za-z0-9 ,\-:/]{2,65})|(#{1,4}\s+.+)|((?:Abstract|Introduction|Background|Related Work|Methods?|Methodology|Experiments?|Results?|Discussion|Limitations?|Conclusion|References)\s*))$"
@@ -71,9 +71,9 @@ def extract_pdf(
     dpi: int = 180,
 ) -> Dict[str, Any]:
     try:
-        import pymupdf as fitz  # type: ignore
-    except ImportError:
         import fitz  # type: ignore
+    except ImportError:
+        import pymupdf as fitz  # type: ignore
 
     doc = fitz.open(str(pdf_path))
     if doc.is_encrypted and not doc.authenticate(""):
@@ -99,7 +99,6 @@ def extract_pdf(
         extract_images_dir.mkdir(parents=True, exist_ok=True)
 
     tesseract_bin = shutil.which("tesseract")
-    seen_xrefs = set()
 
     for p_idx in range(len(doc)):
         page = doc[p_idx]
@@ -113,51 +112,47 @@ def extract_pdf(
             pix.save(str(rp))
             rendered_pages.append(str(rp))
 
-        # OCR fallback for scanned pages (always uses writable temp dir — safe on read-only /input!)
+        # OCR fallback for scanned pages
         if len(text.strip()) < 40 and tesseract_bin:
             pix_ocr = page.get_pixmap(dpi=220)
-            with tempfile.TemporaryDirectory(prefix="ppt6ad_ocr_") as td_ocr:
-                tmp_png = Path(td_ocr) / f"_ocr_p{p_num:03d}.png"
-                pix_ocr.save(str(tmp_png))
-                try:
-                    proc = subprocess.run([tesseract_bin, str(tmp_png), "stdout"], capture_output=True, text=True, timeout=25, check=False)
-                    if proc.returncode == 0 and proc.stdout.strip():
-                        text = proc.stdout
-                        ocr_used = True
-                except subprocess.TimeoutExpired:
-                    pass
+            tmp_dir = render_pages_dir or extract_images_dir or Path(tempfile.gettempdir())
+            tmp_png = tmp_dir / f"_ocr_p{p_num:03d}.png"
+            pix_ocr.save(str(tmp_png))
+            proc = subprocess.run([tesseract_bin, str(tmp_png), "stdout"], capture_output=True, text=True, timeout=25, check=False)
+            if proc.returncode == 0 and proc.stdout.strip():
+                text = proc.stdout
+                ocr_used = True
+            try:
+                tmp_png.unlink(missing_ok=True)
+            except Exception:
+                pass
 
         caps = parse_captions(text, p_num)
         heads = parse_headings(text, p_num)
         all_captions.extend(caps)
         all_headings.extend(heads)
 
-        # Structured table extraction via PyMuPDF find_tables() — skip dense-vector figure pages to prevent timeouts!
+        # Structured table extraction via PyMuPDF find_tables()
         if hasattr(page, "find_tables"):
             try:
-                draw_cnt = len(page.get_drawings()) if hasattr(page, "get_drawings") else 0
-                if draw_cnt <= 1200:
-                    tf = page.find_tables()
-                    for t_idx, tb in enumerate(tf.tables, start=1):
-                        raw_rows = tb.extract() or []
-                        cleaned_rows = [[(str(c).strip() if c is not None else "") for c in row] for row in raw_rows if any(c is not None and str(c).strip() for c in row)]
-                        if len(cleaned_rows) >= 2:
-                            all_tables.append({
-                                "page": p_num,
-                                "table_index": t_idx,
-                                "row_count": len(cleaned_rows),
-                                "col_count": max(len(r) for r in cleaned_rows),
-                                "rows": cleaned_rows[:40],
-                            })
+                tf = page.find_tables()
+                for t_idx, tb in enumerate(tf.tables, start=1):
+                    raw_rows = tb.extract() or []
+                    cleaned_rows = [[(str(c).strip() if c is not None else "") for c in row] for row in raw_rows if any(c is not None and str(c).strip() for c in row)]
+                    if len(cleaned_rows) >= 2:
+                        all_tables.append({
+                            "page": p_num,
+                            "table_index": t_idx,
+                            "row_count": len(cleaned_rows),
+                            "col_count": max(len(r) for r in cleaned_rows),
+                            "rows": cleaned_rows[:40],
+                        })
             except Exception:
                 pass
 
         if extract_images_dir:
             for img_i, img_info in enumerate(page.get_images(full=True), start=1):
                 xref = img_info[0]
-                if xref in seen_xrefs:
-                    continue
-                seen_xrefs.add(xref)
                 try:
                     base_img = doc.extract_image(xref)
                     w, h = int(base_img.get("width", 0)), int(base_img.get("height", 0))
